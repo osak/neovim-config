@@ -1,4 +1,4 @@
--- lsp.lua: LSP 設定 (nvim-lspconfig 不使用・built-in クライアントを直接使用)
+-- lsp.lua: LSP 設定 (nvim-lspconfig 使用)
 --
 -- Neovim >= 0.10 が必要。
 --
@@ -6,6 +6,7 @@
 --
 --   Go:
 --     go install golang.org/x/tools/gopls@latest
+--     go install mvdan.cc/gofumpt@latest          # 任意 (gofumpt = true を使う場合)
 --
 --   TypeScript / JavaScript:
 --     npm install -g typescript-language-server typescript
@@ -13,8 +14,10 @@
 --   JSON (任意):
 --     npm install -g vscode-langservers-extracted
 --
--- 各言語の設定は FileType autocmd 内で vim.lsp.start() を呼ぶ形にする。
--- lspconfig を使わない分、設定が冗長になるが、コピペ改変しやすくなる。
+--   Lua (任意):
+--     https://github.com/LuaLS/lua-language-server/releases のバイナリを PATH に置く
+
+local lspconfig = require("lspconfig")
 
 -- ── 診断表示の設定 ───────────────────────────────────────────────────────────
 
@@ -23,10 +26,10 @@ vim.diagnostic.config({
     prefix  = "●",
     source  = "if_many",   -- 複数のソースがある場合のみソース名を表示
   },
-  signs           = true,
-  underline       = true,
+  signs            = true,
+  underline        = true,
   update_in_insert = false,  -- インサートモード中は診断を更新しない
-  severity_sort   = true,    -- エラー > 警告 > 情報 > ヒントの順で表示
+  severity_sort    = true,   -- エラー > 警告 > 情報 > ヒントの順で表示
   float = {
     border = "rounded",
     source = "always",     -- 常にソース名を表示
@@ -54,12 +57,12 @@ local function on_attach(client, bufnr)
   map("n", "gD",  vim.lsp.buf.declaration,      "Go to declaration")
   map("n", "gy",  vim.lsp.buf.type_definition,  "Go to type definition")
   map("n", "gi",  vim.lsp.buf.implementation,   "Go to implementation")
-  map("n", "gr",  vim.lsp.buf.references,        "List references")
+  map("n", "gr",  vim.lsp.buf.references,       "List references")
 
   -- ドキュメント
-  map("n", "K",    vim.lsp.buf.hover,          "Hover documentation")
-  map("n", "<C-k>", vim.lsp.buf.signature_help, "Signature help")
-  map("i", "<C-k>", vim.lsp.buf.signature_help, "Signature help")
+  map("n", "K",     vim.lsp.buf.hover,           "Hover documentation")
+  map("n", "<C-k>", vim.lsp.buf.signature_help,  "Signature help")
+  map("i", "<C-k>", vim.lsp.buf.signature_help,  "Signature help")
 
   -- リファクタリング
   map("n", "<leader>rn", vim.lsp.buf.rename,       "Rename symbol")
@@ -108,179 +111,140 @@ end
 -- ── Go (gopls) ───────────────────────────────────────────────────────────────
 --
 -- gopls は Go の公式 LSP サーバー。
--- gofumpt (より厳格な gofmt) を使う場合は別途インストール:
---   go install mvdan.cc/gofumpt@latest
+-- lspconfig のデフォルト root_dir: go.mod / go.work / .git
 
-vim.api.nvim_create_autocmd("FileType", {
-  pattern  = "go",
-  group    = vim.api.nvim_create_augroup("lsp_go", { clear = true }),
-  callback = function()
-    vim.lsp.start({
-      name     = "gopls",
-      cmd      = { "gopls" },
-      -- go.mod または go.work を探してルートディレクトリを決める
-      root_dir = vim.fs.root(0, { "go.mod", "go.work", ".git" }),
-      on_attach = on_attach,
-      capabilities = vim.lsp.protocol.make_client_capabilities(),
-      settings = {
-        gopls = {
-          -- 解析
-          analyses = {
-            unusedparams    = true,  -- 未使用の関数パラメータを警告
-            unusedvariable  = true,  -- 未使用の変数を警告
-            shadow          = true,  -- 変数のシャドウを警告
-            nilness         = true,  -- nil ポインタの誤用を検出
-            fieldalignment  = false, -- 構造体のフィールド配置最適化提案 (うるさければ false)
-          },
-          staticcheck = true,    -- staticcheck による追加の解析を有効化
-          gofumpt     = true,    -- gofumpt スタイルのフォーマット (要 gofumpt インストール)
-          -- gofumpt = false,   -- gofumpt がない場合はこちら
-
-          -- インレイヒント
-          hints = {
-            assignVariableTypes     = true,
-            compositeLiteralFields  = true,
-            compositeLiteralTypes   = true,
-            constantValues          = true,
-            functionTypeParameters  = true,
-            parameterNames          = true,
-            rangeVariableTypes      = true,
-          },
-
-          -- 補完
-          usePlaceholders = true,   -- 関数の引数プレースホルダーを補完に含める
-          completeUnimported = true, -- インポートされていないパッケージも補完候補に出す
-
-          -- コードレンズ (任意。有効にすると run/test ボタンが表示される)
-          codelenses = {
-            gc_details        = false,
-            generate          = true,
-            regenerate_cgo    = false,
-            run_govulncheck   = false,
-            test              = true,
-            tidy              = true,
-            upgrade_dependency = true,
-            vendor            = false,
-          },
-        },
+lspconfig.gopls.setup({
+  on_attach = on_attach,
+  settings = {
+    gopls = {
+      -- 解析
+      analyses = {
+        unusedparams   = true,  -- 未使用の関数パラメータを警告
+        unusedvariable = true,  -- 未使用の変数を警告
+        shadow         = true,  -- 変数のシャドウを警告
+        nilness        = true,  -- nil ポインタの誤用を検出
+        fieldalignment = false, -- 構造体のフィールド配置最適化提案 (うるさければ false)
       },
-    })
-  end,
+      staticcheck = true,   -- staticcheck による追加の解析を有効化
+      gofumpt     = true,   -- gofumpt スタイルのフォーマット (要 gofumpt インストール)
+      -- gofumpt  = false,  -- gofumpt がない場合はこちら
+
+      -- インレイヒント
+      hints = {
+        assignVariableTypes    = true,
+        compositeLiteralFields = true,
+        compositeLiteralTypes  = true,
+        constantValues         = true,
+        functionTypeParameters = true,
+        parameterNames         = true,
+        rangeVariableTypes     = true,
+      },
+
+      -- 補完
+      usePlaceholders    = true,  -- 関数の引数プレースホルダーを補完に含める
+      completeUnimported = true,  -- インポートされていないパッケージも補完候補に出す
+
+      -- コードレンズ (有効にすると run/test ボタンが表示される)
+      codelenses = {
+        gc_details         = false,
+        generate           = true,
+        regenerate_cgo     = false,
+        run_govulncheck    = false,
+        test               = true,
+        tidy               = true,
+        upgrade_dependency = true,
+        vendor             = false,
+      },
+    },
+  },
 })
 
--- ── TypeScript / JavaScript (typescript-language-server) ────────────────────
+-- ── TypeScript / JavaScript (ts_ls) ─────────────────────────────────────────
 --
--- tsx / jsx も含む。tsconfig.json が見つかる場所をルートにする。
+-- lspconfig での名前は "ts_ls" (旧称 "tsserver" は 2024 年末に改名)。
+-- tsx / jsx も含む。lspconfig のデフォルト root_dir: tsconfig.json / package.json / .git
 
-vim.api.nvim_create_autocmd("FileType", {
-  pattern  = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
-  group    = vim.api.nvim_create_augroup("lsp_ts", { clear = true }),
-  callback = function()
-    vim.lsp.start({
-      name     = "tsserver",
-      cmd      = { "typescript-language-server", "--stdio" },
-      root_dir = vim.fs.root(0, { "tsconfig.json", "jsconfig.json", "package.json", ".git" }),
-      on_attach = on_attach,
-      capabilities = vim.lsp.protocol.make_client_capabilities(),
-      init_options = {
-        preferences = {
-          -- インポートのスタイル
-          importModuleSpecifierPreference   = "relative",
-          importModuleSpecifierEnding       = "minimal",
+lspconfig.ts_ls.setup({
+  on_attach = on_attach,
+  init_options = {
+    preferences = {
+      -- インポートのスタイル
+      importModuleSpecifierPreference = "relative",
+      importModuleSpecifierEnding     = "minimal",
 
-          -- インレイヒント
-          includeInlayParameterNameHints              = "all",
-          includeInlayParameterNameHintsWhenArgumentMatchesName = false,
-          includeInlayFunctionParameterTypeHints      = true,
-          includeInlayVariableTypeHints               = true,
-          includeInlayPropertyDeclarationTypeHints    = true,
-          includeInlayFunctionLikeReturnTypeHints     = true,
-          includeInlayEnumMemberValueHints            = true,
+      -- インレイヒント
+      includeInlayParameterNameHints                         = "all",
+      includeInlayParameterNameHintsWhenArgumentMatchesName  = false,
+      includeInlayFunctionParameterTypeHints                 = true,
+      includeInlayVariableTypeHints                          = true,
+      includeInlayPropertyDeclarationTypeHints               = true,
+      includeInlayFunctionLikeReturnTypeHints                = true,
+      includeInlayEnumMemberValueHints                       = true,
 
-          -- 補完
-          includeCompletionsForModuleExports = true,
-          includeCompletionsWithInsertText   = true,
-        },
-      },
-    })
-  end,
+      -- 補完
+      includeCompletionsForModuleExports = true,
+      includeCompletionsWithInsertText   = true,
+    },
+  },
 })
 
--- ── JSON (vscode-json-language-server) ───────────────────────────────────────
+-- ── JSON (jsonls) ────────────────────────────────────────────────────────────
 --
--- npm install -g vscode-langservers-extracted でインストール
+-- npm install -g vscode-langservers-extracted でインストール。
+-- サーバーが存在しない場合は lspconfig が起動を試みてエラーになるため
+-- vim.fn.executable で事前チェックする。
 
-vim.api.nvim_create_autocmd("FileType", {
-  pattern  = { "json", "jsonc" },
-  group    = vim.api.nvim_create_augroup("lsp_json", { clear = true }),
-  callback = function()
-    -- サーバーが存在しない場合はスキップ (vim.fn.executable でチェック)
-    if vim.fn.executable("vscode-json-language-server") == 0 then return end
+if vim.fn.executable("vscode-json-language-server") == 1 then
+  local json_caps = vim.lsp.protocol.make_client_capabilities()
+  -- JSON スキーマ補完にスニペットサポートが必要
+  json_caps.textDocument.completion.completionItem.snippetSupport = true
 
-    vim.lsp.start({
-      name     = "jsonls",
-      cmd      = { "vscode-json-language-server", "--stdio" },
-      root_dir = vim.fs.root(0, { ".git", "package.json" }) or vim.fn.getcwd(),
-      on_attach = on_attach,
-      capabilities = (function()
-        local caps = vim.lsp.protocol.make_client_capabilities()
-        -- JSON スキーマのサポートを明示的に有効化
-        caps.textDocument.completion.completionItem.snippetSupport = true
-        return caps
-      end)(),
-      settings = {
-        json = {
-          validate = { enable = true },
-          -- schemas は https://www.schemastore.org/api/json/catalog.json から自動取得も可能
-          -- ここでは手動でよく使うものだけ設定する例:
-          schemas = {
-            {
-              fileMatch = { "package.json" },
-              url       = "https://json.schemastore.org/package.json",
-            },
-            {
-              fileMatch = { "tsconfig.json", "tsconfig.*.json" },
-              url       = "https://json.schemastore.org/tsconfig.json",
-            },
+  lspconfig.jsonls.setup({
+    on_attach    = on_attach,
+    capabilities = json_caps,
+    settings = {
+      json = {
+        validate = { enable = true },
+        -- よく使う JSON スキーマを手動で指定する例。
+        -- schemastore.nvim を入れると全スキーマを自動取得できるが、
+        -- プラグインを増やしたくないため最低限だけ手書きする。
+        schemas = {
+          {
+            fileMatch = { "package.json" },
+            url       = "https://json.schemastore.org/package.json",
+          },
+          {
+            fileMatch = { "tsconfig.json", "tsconfig.*.json" },
+            url       = "https://json.schemastore.org/tsconfig.json",
           },
         },
       },
-    })
-  end,
-})
+    },
+  })
+end
 
--- ── Lua (lua-language-server) ───────────────────────────────────────────────
+-- ── Lua (lua_ls) ─────────────────────────────────────────────────────────────
 --
 -- Neovim の設定ファイルを書くための Lua LSP。
 -- インストール: https://github.com/LuaLS/lua-language-server/releases
 --   (バイナリを PATH に置く)
 
-vim.api.nvim_create_autocmd("FileType", {
-  pattern  = "lua",
-  group    = vim.api.nvim_create_augroup("lsp_lua", { clear = true }),
-  callback = function()
-    if vim.fn.executable("lua-language-server") == 0 then return end
-
-    vim.lsp.start({
-      name     = "lua_ls",
-      cmd      = { "lua-language-server" },
-      root_dir = vim.fs.root(0, { ".luarc.json", ".git" }) or vim.fn.getcwd(),
-      on_attach = on_attach,
-      capabilities = vim.lsp.protocol.make_client_capabilities(),
-      settings = {
-        Lua = {
-          runtime = { version = "LuaJIT" },  -- Neovim は LuaJIT を使う
-          workspace = {
-            -- Neovim のランタイムファイルを認識させる
-            library = vim.api.nvim_get_runtime_file("", true),
-            checkThirdParty = false,
-          },
-          diagnostics = {
-            globals = { "vim" },  -- vim グローバルを認識させる
-          },
-          telemetry = { enable = false },
+if vim.fn.executable("lua-language-server") == 1 then
+  lspconfig.lua_ls.setup({
+    on_attach = on_attach,
+    settings = {
+      Lua = {
+        runtime = { version = "LuaJIT" },  -- Neovim は LuaJIT を使う
+        workspace = {
+          -- Neovim のランタイムファイルを認識させる
+          library         = vim.api.nvim_get_runtime_file("", true),
+          checkThirdParty = false,
         },
+        diagnostics = {
+          globals = { "vim" },  -- vim グローバルを認識させる
+        },
+        telemetry = { enable = false },
       },
-    })
-  end,
-})
+    },
+  })
+end

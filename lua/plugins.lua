@@ -1,6 +1,9 @@
 -- plugins.lua: プラグイン管理 (lazy.nvim)
 --
--- インストールするプラグインは nvim-treesitter のみ。
+-- インストールするプラグイン:
+--   - nvim-lspconfig   … LSP サーバーの設定を簡潔に書くためのコレクション
+--   - nvim-treesitter  … シンタックスハイライト
+--
 -- LSP・補完・診断・ファイラー・statusline はすべて Neovim 組み込みで賄う。
 --
 -- 初回起動時に自動で lazy.nvim 自体を git clone する。
@@ -25,6 +28,16 @@ vim.opt.rtp:prepend(lazypath)
 -- ── プラグイン定義 ────────────────────────────────────────────────────────
 
 require("lazy").setup({
+
+  -- ── LSP 設定コレクション ──────────────────────────────────────────────
+  -- lspconfig は各 LSP サーバーの起動コマンド・root_dir 検出・
+  -- filetypes の対応をまとめて提供する。
+  -- 実際の設定は lsp.lua に書く。
+  -- lazy = false にして起動時にロードし、lsp.lua から即 require できるようにする。
+  {
+    "neovim/nvim-lspconfig",
+    lazy = false,
+  },
 
   -- ── シンタックスハイライト ────────────────────────────────────────────
   -- Neovim 組み込みの regex ベースのハイライトより正確で速い。
