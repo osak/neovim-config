@@ -1,10 +1,10 @@
--- autocmds.lua: 自動コマンド
--- LSP の autocmd は lsp.lua に書く。ここにはエディタ動作に関するものを書く。
+-- autocmds.lua: 汎用の自動コマンド
+--
+-- filetype 固有の設定は after/ftplugin/<filetype>.lua に書く。
+-- ここにはファイルタイプに依存しないエディタ動作のみを書く。
 
 local autocmd = vim.api.nvim_create_autocmd
 local augroup = vim.api.nvim_create_augroup
-
--- ── 汎用 ──────────────────────────────────────────────────────────────────
 
 -- ヤンク時に一時的にハイライトする
 autocmd("TextYankPost", {
@@ -55,10 +55,8 @@ autocmd("FileType", {
   end,
 })
 
--- ── 末尾の空白を除去 ─────────────────────────────────────────────────────────
--- Go と TypeScript はフォーマッター (gopls / tsserver) に任せるため対象外。
--- それ以外のファイルでは保存時に除去する。
-
+-- 末尾の空白を保存時に除去
+-- Go / TS / JS / JSON はフォーマッターに任せるため対象外。
 autocmd("BufWritePre", {
   group   = augroup("trim_whitespace", { clear = true }),
   pattern = { "*.lua", "*.yaml", "*.yml", "*.sh", "*.md", "*.toml" },
@@ -69,80 +67,5 @@ autocmd("BufWritePre", {
     local lcount = vim.api.nvim_buf_line_count(0)
     cursor[1] = math.min(cursor[1], lcount)
     vim.api.nvim_win_set_cursor(0, cursor)
-  end,
-})
-
--- ── Go 固有 ───────────────────────────────────────────────────────────────
-
--- Go はタブインデント (gofmt スタイル)
-autocmd("FileType", {
-  group   = augroup("go_indent", { clear = true }),
-  pattern = "go",
-  callback = function()
-    vim.opt_local.expandtab  = false
-    vim.opt_local.tabstop    = 4
-    vim.opt_local.shiftwidth = 4
-  end,
-})
-
--- 保存時に LSP フォーマット (gofmt / gofumpt)
-autocmd("BufWritePre", {
-  group   = augroup("go_format_on_save", { clear = true }),
-  pattern = "*.go",
-  callback = function()
-    -- LSP が起動していなければスキップ
-    if #vim.lsp.get_clients({ bufnr = 0 }) == 0 then return end
-    vim.lsp.buf.format({ timeout_ms = 3000 })
-  end,
-})
-
--- 保存時に goimports (import の整理を code action で実行)
-autocmd("BufWritePre", {
-  group   = augroup("go_imports_on_save", { clear = true }),
-  pattern = "*.go",
-  callback = function()
-    if #vim.lsp.get_clients({ bufnr = 0 }) == 0 then return end
-
-    local params = vim.lsp.util.make_range_params()
-    params.context = { only = { "source.organizeImports" } }
-
-    local result = vim.lsp.buf_request_sync(0, "textDocument/codeAction", params, 3000)
-    if not result then return end
-
-    for client_id, res in pairs(result) do
-      for _, action in pairs(res.result or {}) do
-        if action.edit then
-          local client = vim.lsp.get_client_by_id(client_id)
-          local enc    = client and client.offset_encoding or "utf-16"
-          vim.lsp.util.apply_workspace_edit(action.edit, enc)
-        end
-      end
-    end
-  end,
-})
-
--- ── TypeScript / JavaScript 固有 ─────────────────────────────────────────────
-
--- 2 スペースインデント
-autocmd("FileType", {
-  group   = augroup("ts_indent", { clear = true }),
-  pattern = { "typescript", "typescriptreact", "javascript", "javascriptreact" },
-  callback = function()
-    vim.opt_local.tabstop     = 2
-    vim.opt_local.shiftwidth  = 2
-    vim.opt_local.softtabstop = 2
-    vim.opt_local.expandtab   = true
-  end,
-})
-
--- JSON も 2 スペース
-autocmd("FileType", {
-  group   = augroup("json_indent", { clear = true }),
-  pattern = { "json", "jsonc" },
-  callback = function()
-    vim.opt_local.tabstop     = 2
-    vim.opt_local.shiftwidth  = 2
-    vim.opt_local.softtabstop = 2
-    vim.opt_local.expandtab   = true
   end,
 })
