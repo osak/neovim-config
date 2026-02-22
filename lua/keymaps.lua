@@ -1,11 +1,7 @@
 -- keymaps.lua: キーマップ
 -- LSP 固有のキーマップは lsp.lua の on_attach に書く。
 -- ここには LSP に依存しない汎用のキーマップを書く。
-
--- mapleader は init.lua でも設定しているが、このファイル単体での
--- コピペ改変を想定して冗長に記載する
-vim.g.mapleader      = " "
-vim.g.maplocalleader = " "
+-- mapleader は init.lua で設定済み。
 
 local map = vim.keymap.set
 
